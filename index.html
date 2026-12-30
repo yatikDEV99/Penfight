@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pen Fight 3D</title>
+<meta name="description" content="Pen Fight 3D — the school-desk game of flicking pens off a desk. Play the computer or a friend online, unlock pens, skins, auras, trails and desks.">
+<meta name="theme-color" content="#0d201c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pen Fight">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="claude:search" content="A 3D pen fight game, the school desk game of flicking pens off a desk. Animated main menu, six pens, a shop with skins, auras, trails, upgrades and desks, several maps and graphics settings. Play the computer or a friend; drag back from your pen and release to flick.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Fira+Sans:wght@400;600;800&family=Kalam:wght@700&display=swap">
 <style>
@@ -1929,6 +1939,12 @@ function maps(){panel('<h2>Maps</h2>'+MAPS.map((m,i)=>`<button class="preset" da
  $('panel').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const i=+b.dataset.m;if(i===HACK_MAP&&!save.hmap){if(save.coins<HACK_MAPPRICE){toast(`You need ${HACK_MAPPRICE-save.coins} more coins`);return}save.coins-=HACK_MAPPRICE;save.hmap=true}save.map=i;persist();panel('<h2>Setting up the desk…</h2>');setTimeout(()=>{build();maps()},60)})}
 const start=d=>fontsReady.then(()=>{build();boot(d)});
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+</script>
+<script>
+/* PWA: offline shell + installable app. Skipped on file:// (desktop app loads the same files directly). */
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})});
+}
 </script>
 </body>
 </html>
