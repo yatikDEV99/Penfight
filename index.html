@@ -161,6 +161,7 @@ body[data-state="menu"] #banner,body[data-state="menu"] #power{display:none}
  <div id="round"></div>
  <div class="plate" id="p1"><b></b><small></small><i></i><i></i><i></i></div>
  <p id="hint" role="status"></p>
+ <div id="react" hidden></div>
  <div class="tools"><button class="sound fs" type="button">Full screen</button><button class="sound" type="button">Sound on</button><button class="sound-like giftbtn" type="button" hidden>Gift coins</button><button class="sound-like" id="menuBtn" type="button">Main menu</button></div>
 </div>
 <style>.row3{display:flex;gap:6px}.row3 button{flex:1}
@@ -214,7 +215,13 @@ body[data-state="menu"] #banner,body[data-state="menu"] #power{display:none}
 @keyframes hover{50%{transform:translateY(-6px) rotate(-3deg)}}
 @keyframes glitch{33%{transform:translate(3px,-1px)}66%{transform:translate(-3px,1px)}}
 @media (max-height:560px){#botcard .ring{width:96px;height:96px}#botcard .ring b{font-size:1.7rem}#botcard .botpen{height:18px;margin:4px auto}#botcard p{margin-top:3px;padding:2px 10px}#botcard h2{font-size:1.4rem}#botcard em{display:none}}
+#panel select{background:#0b1d19;color:inherit;border:2px solid #eef3e640;border-radius:8px;padding:6px;font:inherit}
+#panel #nm{text-transform:none}
+#react{position:absolute;top:84px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto}
+#react button{background:var(--panel);border-radius:8px;padding:4px 9px;font-weight:600;white-space:nowrap}
+#bubble{position:fixed;left:50%;top:130px;transform:translateX(-50%);z-index:12;background:var(--chalk);color:#14211b;font-weight:800;border-radius:16px;padding:6px 16px;white-space:nowrap;pointer-events:none}
 </style>
+<div id="bubble" role="status" hidden></div>
 <div id="banner" role="status"></div>
 <div id="toast" role="status" hidden></div>
 <div id="power" hidden></div>
@@ -1102,7 +1109,8 @@ function buildRoom(){
 const chevron=()=>{const g=Geo();g.p=[.35,0,0,-.15,0,.42,-.35,0,.42,.1,0,0,-.35,0,-.42,-.15,0,-.42];for(let i=0;i<6;i++){g.n.push(0,1,0);g.u.push(0,0)}g.i=[0,1,2,0,2,3,0,3,4,0,4,5];return g};
 const torus=(R,r,n=128,m=12)=>grid(n,m,(i,j)=>{const a=i/n*Math.PI*2,b=j/m*Math.PI*2,c=[Math.cos(a),0,Math.sin(a)],nr=[c[0]*Math.cos(b),Math.sin(b),c[2]*Math.cos(b)];return[V.add(V.mul(c,R),V.mul(nr,r)),nr]});
 /* ================= physics (desk plane: x, z) ================= */
-const W=14,H=20,R=.3,HALF=2.1,WIN=3,STEP=1/240;
+const W=14,H=20,R=.3,HALF=2.1,STEP=1/240;
+let WIN=3,rivalAim=null,aimSent=0,reactAt=0,rules={win:3,limit:0};
 const MODES=[['Easy',.3,12],['Medium',.14,50],['Hard',.05,200],['Friend',0,0],['Online',0,0],['Extreme',.025,320],['Insane',.008,500],['HACKER',0,700]];
 const HACK_MODE=7,WINPAY=[30,60,120,0,0,300,800,5000],MODEORDER=[0,1,2,5,6,7,3,4],CPU={5:{kick:1.15,fh:1.25,ft:.8},6:{kick:1.35,fh:1.7,ft:.5}};
 function makePen(type,x,z,a){return{...PENS[type],kick:1,type,x,z,a,vx:0,vz:0,w:0,out:false,y:0,vy:0,tilt:0,ex:0,ez:0,drop:0,dv:0,landed:false}}
@@ -1157,7 +1165,7 @@ function step(list,dt){
   const mu=p.mu*(p.fm||1)*(p.fe&&(W/2-Math.abs(p.x)<1.5||H/2-Math.abs(p.z)<1.5)?p.fe:1)*(p.iced?.65:1)*(p.ab===9&&!p.shot?1.4:1)*(p.ab===2?.75:p.ab===0&&(W/2-Math.abs(p.x)<1.5||H/2-Math.abs(p.z)<1.5)?1.6:1),v=Math.hypot(p.vx,p.vz),dv=13*mu*dt,k=v>dv?(v-dv)/v:0;p.vx*=k;p.vz*=k;
   p.w=Math.sign(p.w)*Math.max(0,Math.abs(p.w)-15*mu*dt);
  }
- if(!list[0].out&&!list[1].out)hit=collide(list[0],list[1]);
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)if(!list[i].out&&!list[j].out)hit=collide(list[i],list[j])||hit;
  let saved=null;
  for(const p of list)if(!p.out&&(p.ab===3||p.res)&&!p.used&&(Math.abs(p.x)>W/2||Math.abs(p.z)>H/2)){p.used=true;saved=p;p.x=Math.max(.4-W/2,Math.min(W/2-.4,p.x));p.z=Math.max(.4-H/2,Math.min(H/2-.4,p.z));p.vx=p.vz=p.w=0}
  for(const p of list)if(!p.out&&(Math.abs(p.x)>W/2||Math.abs(p.z)>H/2)){p.out=true;fell=p;
@@ -1267,29 +1275,59 @@ function shop(){const y=$('panel').firstChild?.scrollTop||0,t=shopTab;let inner;
  each('[data-s]',b=>{const i=+b.dataset.s,{list,own,eq}=shopItems(t);
   if(!save[own].includes(i)){if(save.coins<list[i].price)return;save.coins-=list[i].price;save[own].push(i)}
   save[eq]=i;persist();if(t===3)setPick(i);if(t===5)setDesk(i);SFX.tick();shop()})}
-function closeNet(){const n=net;net=null;n?.peer.destroy()}
+function closeNet(){const n=net;net=null;rivalAim=null;n?.beacon?.destroy();n?.peer.destroy()}
 const send=m=>net?.conn?.open&&net.conn.send(m);
 const int=(v,n)=>Number.isInteger(v)&&v>=0&&v<n?v:0;
-function lobby(){panel(`<h2>Play online</h2><p><button id="host">Create a room</button></p><p><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code"> <button id="join">Join</button></p><p id="netmsg" role="status"></p>`);
- $('host').onclick=()=>connect();$('join').onclick=()=>{const c=$('code').value.trim().toUpperCase();if(c)connect(c)}}
+const clip=v=>String(v||'').trim().slice(0,12);
+const myName=()=>{try{return localStorage.getItem('penfight-name')||''}catch(e){return''}};
+const WINS=[1,3,5],LIMITS=[0,15,30];
+function lobby(){const opt=(l,v,f)=>l.map(x=>`<option value="${x}" ${x===v?'selected':''}>${f(x)}</option>`).join('');
+ panel(`<h2>Play online</h2><p><input id="nm" maxlength="12" placeholder="Your name" aria-label="Your name"></p><p><select id="rw" aria-label="Match length">${opt(WINS,rules.win,x=>'First to '+x)}</select> <select id="rl" aria-label="Turn timer">${opt(LIMITS,rules.limit,x=>x?x+' s per turn':'No turn timer')}</select></p><p><select id="vis" aria-label="Visibility"><option>Private</option><option>Public</option></select></p><p><button id="host">Create a room</button></p><p><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code"> <button id="join">Join</button></p><p id="netmsg" role="status"></p><p><button id="copy" hidden>Copy room code</button></p>`);
+ $('nm').value=myName();$('nm').oninput=()=>{try{localStorage.setItem('penfight-name',clip($('nm').value))}catch(e){}};
+ $('rw').onchange=e=>rules.win=+e.target.value;$('rl').onchange=e=>rules.limit=+e.target.value;
+ $('host').onclick=()=>{rules.game=game;rules.size=size;pub=$('vis').value==='Public';connect()};$('join').onclick=()=>{const c=$('code').value.trim().toUpperCase();if(c)connect(c)};
+ $('code').onkeydown=e=>{if(e.key==='Enter')$('join').click()}}
 function connect(code){
  const say=t=>{const e=$('netmsg');if(e)e.textContent=t};
  if(window.claude?.use)return say('Online play cannot connect inside Claude. Open the game file in your browser to play online.');
  say('Connecting…');
- if(!window.Peer){const el=document.createElement('script');el.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';el.onload=()=>connect(code);el.onerror=()=>say('Could not load online play. Check your internet.');document.head.append(el);return}
+ if(!window.Peer){const el=document.createElement('script');el.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';el.onload=()=>{if($('netmsg'))connect(code)};el.onerror=()=>{el.remove();say('Could not load online play. Check your internet.')};document.head.append(el);return}
  closeNet();const room_=code||Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join(''),id='penfight3d-'+room_;
- const me=code?1:0,peer=code?new Peer():new Peer(id),n=net={me,peer,conn:null,q:[]};
- const lost=()=>{if(net!==n)return;closeNet();toMenu();toast('Connection to the other player was lost.')};
- const wire=c=>{if(n.conn)return c.close();n.conn=c;c.on('close',lost);c.on('open',()=>{if(me)send({t:'hello',pick,skin:save.eq,aura:save.aura,trail:save.trail})});
-  c.on('data',m=>{if(net!==n||!m)return;
-   if(m.t==='hello'&&!me){const types=[pick,int(m.pick,PENS.length)],skins=[save.eq,int(m.skin,SKINS.length)];gear=[[save.aura,save.trail],[int(m.aura,AURAS.length),int(m.trail,TRAILS.length)]];send({t:'start',types,skins,gear});begin(types,skins)}
-   else if(m.t==='start'&&me){gear=[0,1].map(i=>[int(m.gear?.[i]?.[0],AURAS.length),int(m.gear?.[i]?.[1],TRAILS.length)]);begin([int(m.types[0],PENS.length),int(m.types[1],PENS.length)],m.skins.map(v=>int(v,SKINS.length)))}
+ const me=code?1:0,peer=code?new Peer():new Peer(id),n=net={me,peer,conn:null,q:[],seen:Date.now(),series:[0,0],name:''};
+ n.lost=()=>{if(net!==n)return;const over=state==='matchover';closeNet();
+  if(over){$('result').querySelector('p').textContent='Your rival left.';$('rematch').hidden=true;$('react').hidden=true;document.querySelectorAll('.giftbtn').forEach(b=>b.hidden=true)}
+  else{toMenu();toast('Connection to the other player was lost.')}};
+ const hello=()=>({v:3,name:clip(myName())});
+ const wire=c=>{if(n.conn){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),500)});return}
+  n.conn=c;let opened=false;
+  c.on('close',()=>{if(opened)n.lost();else if(n.conn===c)n.conn=null});
+  c.on('open',()=>{opened=true;n.seen=Date.now();if(me)c.send({t:'hello',...hello(),pick,skin:save.eq,aura:save.aura,trail:save.trail})});
+  c.on('data',m=>{if(net!==n||!m||n.conn!==c)return;n.seen=Date.now();
+   if(m.t==='ping')return;
+   if(m.t==='full'){closeNet();say('That room is already full.')}
+   else if(m.t==='bye')n.lost();
+   else if(m.t==='hello'&&!me){if(m.v!==3){toast('Your friend has an older copy of the game.');return c.close()}
+    n.name=clip(m.name);const types=[pick,int(m.pick,PENS.length)],skins=[save.eq,int(m.skin,SKINS.length)];gear=[[save.aura,save.trail],[int(m.aura,AURAS.length),int(m.trail,TRAILS.length)]];send({t:'start',...hello(),types,skins,gear,...rules});n.beacon?.destroy();n.rules={...rules};begin(types,skins)}
+   else if(m.t==='start'&&me){n.name=clip(m.name);n.rules={win:WINS.includes(m.win)?m.win:3,limit:LIMITS.includes(m.limit)?m.limit:0,game:int(m.game,3),size:[1,2,3].includes(m.size)?m.size:1};gear=[0,1].map(i=>[int(m.gear?.[i]?.[0],AURAS.length),int(m.gear?.[i]?.[1],TRAILS.length)]);begin([int(m.types[0],PENS.length),int(m.types[1],PENS.length)],m.skins.map(v=>int(v,SKINS.length)))}
    else if(m.t==='gift'){if(Number.isInteger(m.n)&&m.n>0&&m.n<=1e6){save.coins+=m.n;persist();SFX.win();confetti(80);toast(`Your rival gifted you ${m.n} coins!`)}}
+   else if(m.t==='react'){if(REACTS[m.i])bubble(`${who(1-me)}: ${REACTS[m.i]}`)}
+   else if(m.t==='aim'){if(state==='aim'&&turn!==me)reorder(m.o);const a=m.s;rivalAim=a&&[a.gt,a.dx,a.dz,a.power].every(Number.isFinite)?a:null}
+   else if(m.t==='next'){if(!me&&state==='roundover')newRound()}
+   else if(m.t==='again'){if(!me&&state==='matchover')toast('Your rival wants a rematch. Tap Rematch to accept.')}
    else n.q.push(m)})};
- peer.on('open',()=>{if(code)wire(peer.connect(id,{reliable:true}));else say(`Room code: ${room_}. Send it to your friend and wait here.`)});
+ peer.on('open',()=>{if(code){if(!n.conn){wire(peer.connect(id,{reliable:true}))}}else{if(pub&&!n.beacon)advertise(n,room_);say(`Room code: ${room_}. Send it to your friend and wait here.`);const b=$('copy');if(b){b.hidden=false;b.onclick=()=>navigator.clipboard?.writeText(room_).then(()=>b.textContent='Copied',()=>toast('Could not copy. Type the code instead.'))}}});
  peer.on('connection',wire);
- peer.on('error',e=>{if(net!==n)return;if(n.conn?.open)return;closeNet();say(e.type==='peer-unavailable'?'No room with that code.':'Connection failed. Try again.')});
+ peer.on('disconnected',()=>{if(net===n&&!n.conn&&!peer.destroyed)peer.reconnect()});
+ peer.on('error',e=>{if(net!==n||n.conn?.open)return;closeNet();say(e.type==='peer-unavailable'?'No room with that code.':'Connection failed. Try again.')});
 }
+/* heartbeat: notices a rival who vanished without closing the connection */
+let beat=Date.now();
+setInterval(()=>{const t=Date.now(),slept=t-beat>10000;beat=t;if(!net?.conn?.open)return;if(slept)net.seen=t;send({t:'ping'});if(t-net.seen>75000)net.lost()},3000);
+addEventListener('pagehide',()=>send({t:'bye'}));
+const REACTS=['👍','😂','😮','🔥','Good game','Oops'];
+function bubble(t){const b=$('bubble');b.textContent=t;b.hidden=false;clearTimeout(bubble.timer);bubble.timer=setTimeout(()=>b.hidden=true,2500)}
+REACTS.forEach((t,i)=>{const b=document.createElement('button');b.type='button';b.textContent=i===4?'GG':t;b.setAttribute('aria-label',t);b.onclick=()=>{if(Date.now()-reactAt<1500)return;reactAt=Date.now();send({t:'react',i});bubble('You: '+t)};$('react').append(b)});
+document.querySelectorAll('.plate').forEach(p=>p.append(document.createElement('i'),document.createElement('i')));
 function giftPanel(){
  if(!net?.conn?.open)return;
  panel(`<h2>Gift coins</h2><p class="purse">You have ${save.coins} coins</p><p>${[50,100,500,1000,10000].map(n=>`<button data-gift="${n}" ${save.coins<n?'disabled':''}>${n}</button>`).join(' ')}</p><p><input id="giftN" inputmode="numeric" maxlength="7" placeholder="Amount" aria-label="Amount"> <button id="giftGo">Send</button></p><p id="giftMsg" role="status"></p>`);
@@ -1303,28 +1341,62 @@ function giftPanel(){
  $('giftGo').onclick=()=>give(Number($('giftN').value.trim()));
 }
 document.querySelectorAll('.giftbtn').forEach(b=>b.onclick=giftPanel);
+function skipTurn(){shots++;turn=1-turn;$('power').hidden=true;beginTurn()}
 function pump(){const m=net?.q[0];if(!m)return;
- if(m.t==='round'&&net.me&&['vs','roundover','matchover'].includes(state)){net.q.shift();newRound(m)}
- else if(m.t==='shot'&&state==='aim'&&turn!==net.me){net.q.shift();const p=pens[turn],a=[...m.p,m.s.gt,m.s.dx,m.s.dz,m.s.power];if(!a.every(Number.isFinite))return;[p.x,p.z,p.a]=m.p;shoot({...m.s,power:Math.max(0,Math.min(1,m.s.power))})}}
-const who=i=>net?(i===net.me?'You':'Rival'):solo()?(i?'Computer':'You'):(i?'Red':'Blue');
+ if(m.t==='round'){if(net.me&&['vs','roundover','matchover'].includes(state)){net.q.shift();newRound(m)}}
+ else if(m.t==='shot'){if(state==='aim'&&turn!==net.me){net.q.shift();const s=m.s;if(!s||!Array.isArray(m.p)||![...m.p,s.gt,s.dx,s.dz,s.power].every(Number.isFinite))return;reorder(m.o);const p=pens[turn];[p.x,p.z,p.a]=m.p;shoot({...s,power:Math.max(0,Math.min(1,s.power))})}}
+ else if(m.t==='skip'){if(state==='aim'&&turn!==net.me){net.q.shift();reorder(m.o);skipTurn()}}
+ else if(m.t!=='end')net.q.shift()}
+const who=i=>net?(i===net.me?'You':net.name||'Rival'):solo()?(i?'Computer':'You'):(i?'Red':'Blue');
 function setState(s){const c=document.getElementById('botcard');if(c&&s!=='vs')c.hidden=true;state=s;stateT=0;document.body.dataset.state=s}
 
 /* ================= computer player ================= */
+let game=0,size=1,GAME=0,SIZE=1,shots=0,pub=false;
+const GAMES=['Knockout','Bullseye','Edge master'],TEAMS=['Solo 1v1','Duo 2v2','Trio 3v3'];
+const order=()=>pens.map(p=>p.id);
+function reorder(o){if(!Array.isArray(o))return;const n=o.map(id=>pens.find(p=>p.id===id));if(new Set(n).size===pens.length&&n.every(Boolean))pens=n}
+const swap=j=>{[pens[turn],pens[j]]=[pens[j],pens[turn]]};
+function pickAlive(){if(pens[turn]?.out){const j=pens.findIndex((p,i)=>i%2===turn&&!p.out);if(j>=0)swap(j)}}
+function pickNear(q){let best=1e9,j=turn;pens.forEach((p,i)=>{if(i%2!==turn||p.out)return;const x=Math.cos(p.a),z=Math.sin(p.a),t=Math.max(-HALF,Math.min(HALF,(q.x-p.x)*x+(q.z-p.z)*z)),d=Math.hypot(q.x-p.x-x*t,q.z-p.z-z*t);if(d<best){best=d;j=i}});swap(j)}
+function formTeams(){shots=0;for(let k=1;k<SIZE;k++)for(let t=0;t<2;t++)pens.push({...pens[t]});
+ pens.forEach((p,i)=>{p.id=i;if(SIZE>1){p.x=((i>>1)-(SIZE-1)/2)*4.4;p.z=i%2?-5:5;p.a=(i%2?Math.PI:0)+(Math.random()-.5)*.3}})}
+const edgeOf=p=>Math.min(W/2-Math.abs(p.x),H/2-Math.abs(p.z));
+const metric=p=>GAME===1?Math.hypot(p.x,p.z):edgeOf(p);
+const closer=()=>{const[a,b]=[0,1].map(t=>Math.min(...pens.filter((p,i)=>i%2===t&&!p.out).map(metric)));return a<=b?0:1};
 function think(){
- const[,noise,tries]=MODES[mode],me=pens[1],foe=pens[0];let best=null;
- const edge=p=>Math.min(W/2-Math.abs(p.x),H/2-Math.abs(p.z));
- for(let i=0;i<tries;i++){
-  const gt=(Math.random()*2-1)*HALF,gx=me.x+Math.cos(me.a)*gt,gz=me.z+Math.sin(me.a)*gt;
-  const k=Math.random()*2-1,tx=foe.x+Math.cos(foe.a)*k*HALF,tz=foe.z+Math.sin(foe.a)*k*HALF;
-  const ang=Math.atan2(tz-gz,tx-gx)+(Math.random()-.5)*.6,power=.2+Math.random()*.8;
-  const sim=pens.map(p=>({...p,shot:false,iced:false}));flick(sim[1],gt,Math.cos(ang),Math.sin(ang),power);
+ const[,noise,tries]=MODES[mode],ids=t=>pens.map((p,i)=>i).filter(i=>i%2===t&&!pens[i].out),any=l=>l[Math.random()*l.length|0];let best=null;
+ for(let n=0;n<tries;n++){
+  const m=any(ids(1)),me=pens[m],foe=pens[any(ids(0))],gt=(Math.random()*2-1)*HALF,gx=me.x+Math.cos(me.a)*gt,gz=me.z+Math.sin(me.a)*gt,k=(Math.random()*2-1)*HALF;
+  const tx=GAME===1?0:GAME===2?(Math.random()-.5)*W:foe.x+Math.cos(foe.a)*k,tz=GAME===1?0:GAME===2?(Math.random()-.5)*H:foe.z+Math.sin(foe.a)*k;
+  const ang=Math.atan2(tz-gz,tx-gx)+(Math.random()-.5)*.6,power=.1+Math.random()*.9;
+  const sim=pens.map(p=>({...p,shot:false,iced:false}));flick(sim[m],gt,Math.cos(ang),Math.sin(ang),power);
   for(let s=0;s<450;s++){step(sim,STEP*2);if(!stillMoving(sim))break}
-  const sc=sim[1].out?-100:sim[0].out?100+edge(sim[1]):edge(sim[1])*.8-edge(sim[0])*1.2;
-  if(!best||sc>best.sc)best={sc,gt,ang,power};
+  let sc=0;sim.forEach((p,i)=>{const own=i%2;if(p.out)sc+=pens[i].out?0:own?-100:100;else sc+=GAME?(own?-1:1)*metric(p):edgeOf(p)*(own?.8:-1.2)});
+  if(!best||sc>best.sc)best={sc,m,gt,ang,power};
  }
- const a=best.ang+(Math.random()-.5)*2*noise,pw=Math.max(.1,Math.min(1,best.power*(1+(Math.random()-.5)*2*noise)));
- return{gt:best.gt,dx:Math.cos(a),dz:Math.sin(a),power:pw};
+ swap(best.m);const a=best.ang+(Math.random()-.5)*2*noise;
+ return{gt:best.gt,dx:Math.cos(a),dz:Math.sin(a),power:Math.max(.1,Math.min(1,best.power*(1+(Math.random()-.5)*2*noise)))};
 }
+const SLOT='penfight3d-pub-',SLOTS=12;
+function advertise(n,code,k=0){if(net!==n||n.conn)return;if(k>=SLOTS)return toast('Server list is full. Share your room code instead.');
+ const b=n.beacon=new Peer(SLOT+k);
+ b.on('connection',c=>c.on('open',()=>c.send({code,name:clip(myName()),...rules})));
+ b.on('error',e=>{if(e.type==='unavailable-id'){b.destroy();advertise(n,code,k+1)}})}
+function servers(){
+ closeNet();panel('<h2>Servers</h2><p id="srvmsg" role="status">Looking for open rooms…</p><div id="list"></div><p><button id="again">Refresh</button> <button id="make">Create a room</button></p>');
+ const msg=$('srvmsg'),list=$('list'),say=t=>msg.textContent=t;$('again').onclick=servers;$('make').onclick=lobby;
+ if(window.claude?.use)return say('Online play only works when the game is opened in your browser.');
+ const scan=()=>{if(!list.isConnected)return;const p=new Peer();let found=0;p.on('error',()=>{});
+  p.on('open',()=>{for(let k=0;k<SLOTS;k++){const c=p.connect(SLOT+k);c.on('data',m=>{if(!list.isConnected||!/^[A-Z2-9]{5}$/.test(m?.code))return;found++;
+    const b=document.createElement('button');b.className='preset';b.textContent=`${clip(m.name)||'Player'}: ${GAMES[int(m.game,3)]}, ${TEAMS[int(m.size-1,3)]}, first to ${int(m.win,6)}`;
+    b.onclick=()=>{p.destroy();lobby();$('code').value=m.code;$('join').click()};list.append(b)})}});
+  setTimeout(()=>{p.destroy();if(list.isConnected)say(found?'Tap a room to join.':'No open rooms right now.')},6000)};
+ if(window.Peer)return scan();const el=document.createElement('script');el.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';el.onload=scan;el.onerror=()=>{el.remove();say('Could not load online play. Check your internet.')};document.head.append(el);
+}
+document.querySelector('.row3').insertAdjacentHTML('afterend','<div class="row3"><select id="gameSel" aria-label="Game"></select><select id="sizeSel" aria-label="Team size"></select><button id="srvBtn" type="button">SERVERS</button></div>');
+document.head.insertAdjacentHTML('beforeend','<style>.row3 select,#srvBtn{flex:1;min-width:0;background:#0b1d19;color:inherit;border:2px solid var(--hi);border-radius:8px;padding:6px;font:600 .9rem var(--body)}</style>');
+$('gameSel').innerHTML=GAMES.map((g,i)=>`<option value="${i}">${g}</option>`).join('');$('sizeSel').innerHTML=TEAMS.map((g,i)=>`<option value="${i+1}">${g}</option>`).join('');
+$('gameSel').onchange=e=>game=+e.target.value;$('sizeSel').onchange=e=>size=+e.target.value;$('srvBtn').onclick=servers;
 
 /* ================= sound ================= */
 let ac=null,noiseBuf=null,master=null;
@@ -1437,7 +1509,7 @@ function drawables(){
   if(hero.type>=0)place(hero.type,hero.dir*(1-e(hero.t))*18,(1-e(hero.t))*-4);
   /* the rest of the collection rests on the desk */
   [0,1,2,3].filter(t=>t!==hero.type).slice(0,3).forEach((t,i)=>list.push({mdl:model(t,i%2),m:M.chain(M.t([-4.6,.4,4.4][i],R,[2.4,-5.2,3.6][i]),M.ry([1.1,.15,-.7][i]),M.rx(.6)),ao:1,cap:i<2?[[-4.6,.4,4.4][i],[2.4,-5.2,3.6][i],[1.1,.15,-.7][i]]:null}));
- }else pens.forEach((p,i)=>list.push({mdl:model(p.type,i,p.skin),m:penMatrix(p),ao:!p.out?1:0,cap:!p.out&&p.drop<6?p:null,y:p.drop}));
+ }else pens.forEach((p,i)=>list.push({mdl:model(p.type,i%2,p.skin),m:penMatrix(p),ao:!p.out?1:0,cap:!p.out&&p.drop<6?p:null,y:p.drop}));
  return list;
 }
 function capsules(list){
@@ -1478,11 +1550,12 @@ function render(){drawn=calls=0;
   const c=teamGlow[0];draw(fx.hero,glow(c,2,.9),M.chain(M.t(0,.05,0),M.s(1+Math.sin(now*2)*.015,1,1+Math.sin(now*2)*.015)));
   for(let i=0;i<24;i++)draw(fx.chev,glow([1,.66,.1],1.6,.35+.3*Math.sin(now*3-i*.8)),M.chain(M.ry(i/24*6.283+now*.2),M.t(4,.04,0),M.rz(0),M.s(.5)));
  }else if(pens.length){
+  if(GAME===1)for(const k of[.25,.6,1])draw(fx.ring,glow([1,.7,.1],1.5,.7),M.chain(M.t(0,.04,0),M.s(k,1,k)));
   const p=pens[turn];
   if((state==='aim'||state==='aiaim')&&!p.out){const pulse=1+Math.sin(now*4)*.025;
    draw(fx.ring,glow(teamGlow[turn],1.7,drag?.4:.9),M.chain(M.t(p.x,.05,p.z),M.s(pulse,1,pulse)));
    draw(fx.ring2,glow(teamGlow[turn],1.4,.65),M.chain(M.t(p.x,.05,p.z),M.ry(now),M.s(2-pulse,1,2-pulse)))}
-  const s=state==='aim'&&drag?aim():state==='aiaim'&&aiShot?{...aiShot,power:aiShot.power*Math.min(1,stateT/.8)}:null;
+  const s=state==='aim'&&drag?aim():state==='aim'&&rivalAim?rivalAim:state==='aiaim'&&aiShot?{...aiShot,power:aiShot.power*Math.min(1,stateT/.8)}:null;
   if(s){const gx=p.x+Math.cos(p.a)*s.gt,gz=p.z+Math.sin(p.a)*s.gt,ang=Math.atan2(s.dz,s.dx),pw=s.power;
    const col=pw<.5?[pw*2,1,.15]:[1,1.9*(1-pw)+.05,.05];
    draw(fx.dot,glow([1,1,1],2,1),M.t(gx,.72,gz));
@@ -1528,10 +1601,11 @@ const hint=t=>$('hint').textContent=t;
 function hud(){
  document.querySelectorAll('.giftbtn').forEach(b=>b.hidden=!net);
  [0,1].forEach(i=>{const el=$('p'+i);el.querySelector('b').textContent=who(i);el.querySelector('small').textContent=pens[i]?`${pens[i].name}, ${ABIL[pens[i].ab][0]}`:'';
-  el.querySelectorAll('i').forEach((pip,k)=>pip.classList.toggle('on',k<score[i]));el.classList.toggle('turn',turn===i&&state!=='matchover')});
- $('round').textContent=`Round ${round}`;
+  el.querySelectorAll('i').forEach((pip,k)=>{pip.hidden=k>=WIN;pip.classList.toggle('on',k<score[i])});el.classList.toggle('turn',turn===i&&state!=='matchover')});
+ $('round').textContent=`Round ${round}`+(GAME?`, flick ${Math.min(6,shots+1)} of 6`:'');$('react').hidden=!net;
 }
 function newRound(m){
+ if(net)panel('');rivalAim=null;
  if(m){score=m.score;starter=m.starter}
  pens=[makePen(net?netTypes[0]:pick,(Math.random()-.5)*3,5,(Math.random()-.5)*.5),makePen(foeType,(Math.random()-.5)*3,-5,Math.PI+(Math.random()-.5)*.5)];
  if(!score[0]&&!score[1])rescued=[false,false];
@@ -1548,16 +1622,16 @@ function newRound(m){
  if(!net&&CPU[mode]){power(pens[1],CPU[mode]);if(mode===6)pens[1].res=1}
  /* the HACKER computer also has its own chip and arena boost, on top of the HACKER pen, skin, aura and trail */
  if(!net&&mode===HACK_MODE)power(pens[1],{kick:1.68,fh:1.4,fe:2.5});
- pens[0].drop=8;pens[1].drop=11;pens.forEach(p=>p.roll=Math.random()*.5-.25);
+ formTeams();pens.forEach((p,i)=>p.drop=8+i*1.5);pens.forEach(p=>p.roll=Math.random()*.5-.25);
  if(m)pens.forEach((p,i)=>[p.x,p.z,p.a,p.roll]=m.p[i]);else if(net)send({t:'round',score,starter,p:pens.map(p=>[p.x,p.z,p.a,p.roll])});
- $('rematch').hidden=!!net?.me;
+ $('rematch').hidden=false;
  turn=starter;round=score[0]+score[1]+1;koPen=null;slow=0;parts.length=0;drag=null;aiShot=null;
  setState('intro');hud();hint('');banner(`Round ${round}`,`First to ${WIN} wins`,'gold',.9);SFX.whoosh();
 }
 function beginTurn(){
- drag=null;aiShot=null;
+ drag=null;aiShot=null;rivalAim=null;pickAlive();
  if(turn===1&&solo()){setState('think');hint('');banner("Computer's flick",'','red',.8)}
- else if(net&&turn!==net.me){setState('aim');banner("Rival's flick",'','red',.8);hint('Waiting for your rival')}
+ else if(net&&turn!==net.me){setState('aim');banner(`${who(turn)}'s flick`,'','red',.8);hint('Waiting for your rival')}
  else{setState('aim');banner(solo()||net?'Your flick':`${who(turn)}'s flick`,'',turn?'red':'blue',.8);hint('Touch your pen, drag back, and let go')}
  hud();
 }
@@ -1596,7 +1670,7 @@ function startMatch(){
  const others=PENS.map((_,i)=>i).filter(t=>t!==pick&&t!==HACK_PEN),my=[save.aura,save.trail]; if(!solo()){gear=[my,my];begin([pick,others[Math.random()*others.length|0]],[save.eq,save.eq]);return}
  const bot=botLoadout();gear=[my,[bot.aura,bot.trail]];begin([pick,bot.pen],[save.eq,bot.skin])}
 function begin(types,skins){
- panel('');score=[0,0];starter=0;sk=skins;foeType=types[1];netTypes=types;const mine=types[0];
+ panel('');score=[0,0];starter=0;sk=skins;WIN=net?net.rules.win:3;GAME=net?net.rules.game:game;SIZE=net?net.rules.size:size;foeType=types[1];netTypes=types;const mine=types[0];
  $('menu').classList.add('leaving');
  $('vs').querySelector('.a b').textContent=who(0);$('vs').querySelector('.a span').textContent=`${PENS[mine].name} ${PENS[mine].kind.toLowerCase()}`;
  $('vs').querySelector('.b b').textContent=who(1);$('vs').querySelector('.b span').textContent=`${PENS[foeType].name} ${PENS[foeType].kind.toLowerCase()}`;
@@ -1604,24 +1678,26 @@ function begin(types,skins){
  ['a','b'].forEach((c,i)=>$('vs').querySelector('.'+c+' span').textContent+=[ABIL[AB(sk[i])],...[AURAS,TRAILS].map((l,k)=>gear[i][k]&&l[gear[i][k]])].filter(Boolean).map(a=>`, ${a[0]}`).join(''));
  model(mine,0,sk[0]);model(foeType,1,sk[1]);pens=[];setState('vs');SFX.whoosh();if(!net&&solo())showBot();else setTimeout(()=>SFX.slam(),420);
 }
-function toMenu(){closeNet();panel('');setState('menu');drag=null;pens=[];koPen=null;slow=0;parts.length=0;$('menu').classList.remove('leaving');$('vs').classList.remove('play');$('banner').className='';hint('');$('power').hidden=true;hero={type:-1,from:-1,t:1,dir:1};showHero(pick);$('start').focus({preventScroll:true})}
+function toMenu(){send({t:'bye'});closeNet();WIN=3;$('bubble').hidden=true;panel('');setState('menu');drag=null;pens=[];koPen=null;slow=0;parts.length=0;$('menu').classList.remove('leaving');$('vs').classList.remove('play');$('banner').className='';hint('');$('power').hidden=true;hero={type:-1,from:-1,t:1,dir:1};showHero(pick);$('start').focus({preventScroll:true})}
 function endShot(){
- if(net?.me){const m=net.q[0];if(m?.t!=='end')return;net.q.shift();pens.forEach((p,i)=>{const[x,z,a,o,used]=m.s[i];Object.assign(p,{x,z,a,out:o,used});if(!o)p.y=p.tilt=0})}
+ if(net?.me){const m=net.q[0];if(m?.t!=='end')return;net.q.shift();pens.forEach((p,i)=>{const[x,z,a,o,used]=m.s[i];Object.assign(p,{x,z,a,out:o,used,vx:0,vz:0,w:0});if(!o)Object.assign(p,{y:0,tilt:0,vy:0,landed:false})})}
  else if(net)send({t:'end',s:pens.map(p=>[p.x,p.z,p.a,p.out,p.used])});
  rescued=pens.map(p=>p.used);
- const out=pens.map(p=>p.out);koPen=null;slow=0;
- if(!out[0]&&!out[1]){turn=1-turn;beginTurn();return}
- const winner=out[0]&&out[1]?1-turn:out[0]?1:0;score[winner]++;starter=1-winner;
+ const out=[0,1].map(t=>pens.every((p,i)=>i%2!==t||p.out));koPen=null;slow=0;shots++;
+ const near=GAME&&!out[0]&&!out[1]&&shots>=6?closer():-1;
+ if(!out[0]&&!out[1]&&near<0){turn=1-turn;beginTurn();return}
+ const winner=near>=0?near:out[0]&&out[1]?1-turn:out[0]?1:0;score[winner]++;starter=1-winner;
  const name=who(winner),done=score[winner]>=WIN,me=net?net.me:solo()?0:-1;
- let pay=0;if(me>=0){const won=winner===me;pay=(won?10:0)+(done?(won?(net?80:WINPAY[mode]):net?15:5):0);pay=Math.round(pay*(AURAS[gear[me][0]][5].coin||1)*(TRAILS[gear[me][1]][5].coin||1));save.coins+=pay;persist()}
+ let pay=0;if(me>=0){const won=winner===me;pay=(won?10:0)+(done?(won?(net?Math.round(80*WIN/3):WINPAY[mode]):net?15:5):0);pay=Math.round(pay*(AURAS[gear[me][0]][5].coin||1)*(TRAILS[gear[me][1]][5].coin||1));save.coins+=pay;persist()}
  if(done){setState('matchover');$('result').querySelector('h2').textContent=name==='You'?'You win':`${name} wins`;
   $('result').querySelector('p').textContent=`${score[0]} - ${score[1]} with ${PENS[pens[winner].type].name}${me>=0?`, +${pay} coins`:''}`;
-  $('result').dataset.team=winner;confetti(solo()&&winner===1?0:240);fwLeft=solo()&&winner===1?0:14;fwWait=.2;SFX.win();hint('');setTimeout(()=>state==='matchover'&&$('rematch').focus({preventScroll:true}),900)}
+  $('result').dataset.team=winner;if(net){net.series[winner]++;$('result').querySelector('p').textContent+=`. Matches ${net.series[net.me]} - ${net.series[1-net.me]}`;$('rematch').hidden=false;$('rematch').textContent=net.me?'Ask for rematch':'Rematch'}else $('rematch').textContent='Rematch';confetti(me>=0&&winner!==me?0:240);fwLeft=me>=0&&winner!==me?0:14;fwWait=.2;SFX.win();hint('');setTimeout(()=>state==='matchover'&&$('rematch').focus({preventScroll:true}),900)}
  else{setState('roundover');banner(name==='You'?'Your round':`${name}'s round`,out[0]&&out[1]?'Both pens fell. The shooter loses.':'Tap to play the next round',winner?'red':'blue',60);SFX.win();hint('')}
  hud();
 }
 function shoot(s){
- if(net&&turn===net.me){const p=pens[turn];send({t:'shot',s,p:[p.x,p.z,p.a]})}
+ rivalAim=null;
+ if(net&&turn===net.me){const p=pens[turn];send({t:'shot',o:order(),s,p:[p.x,p.z,p.a]})}
  pens.forEach(p=>p.shot=p.iced=false);flick(pens[turn],s.gt,s.dx,s.dz,s.power);SFX.flick(s.power);setState('moving');hint('');$('power').hidden=true;shake=REDUCED?0:s.power*.12;
 }
 function aim(){
@@ -1631,9 +1707,9 @@ function aim(){
 
 /* ================= input ================= */
 canvas.addEventListener('pointerdown',e=>{
- if(state==='roundover'&&stateT>.8){$('banner').className='';if(!net?.me)newRound();return}
+ if(state==='roundover'&&stateT>.8){$('banner').className='';if(net?.me){send({t:'next'});hint('Starting the next round')}else newRound();return}
  if(state!=='aim'||drag||net&&turn!==net.me)return;
- const q=onDesk(e);if(!q)return;
+ const q=onDesk(e);if(!q)return;pickNear(q);
  const p=pens[turn],ux=Math.cos(p.a),uz=Math.sin(p.a);
  const t=Math.max(-HALF,Math.min(HALF,(q.x-p.x)*ux+(q.z-p.z)*uz));
  if(Math.hypot(q.x-p.x-ux*t,q.z-p.z-uz*t)>1.4){hint('Start the drag on your own pen');return}
@@ -1685,7 +1761,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if((e.key===
 let swipe=null;canvas.addEventListener('pointerdown',e=>{if(state==='menu')swipe=e.clientX});
 canvas.addEventListener('pointerup',e=>{if(state==='menu'&&swipe!==null&&Math.abs(e.clientX-swipe)>50)cycle(e.clientX<swipe?1:-1);swipe=null});
 $('start').onclick=()=>{audio();startMatch()};
-$('menuBtn').onclick=()=>{SFX.tick();toMenu()};$('rematch').onclick=()=>{parts.length=0;foeType=pens[1].type;score=[0,0];starter=0;newRound()};$('home').onclick=toMenu;
+$('menuBtn').onclick=()=>{SFX.tick();toMenu()};$('rematch').onclick=()=>{if(net?.me){send({t:'again'});toast('Rematch request sent.');return}parts.length=0;foeType=pens[1].type;score=[0,0];starter=0;newRound()};$('home').onclick=toMenu;
 function setMuted(m){muted=m;try{localStorage.setItem('penfight-muted',m?'1':'0')}catch(e){}document.querySelectorAll('.sound:not(.fs)').forEach(b=>{b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',!m)})}
 document.querySelectorAll('.sound:not(.fs)').forEach(b=>b.onclick=()=>{setMuted(!muted);SFX.tick()});
 
@@ -1725,6 +1801,9 @@ function update(dt,real){
  const sdt=dt*scale;
  if(state==='vs'&&stateT>(!net&&solo()?(REDUCED?3:5.5):REDUCED?.6:1.9)&&!net?.me)newRound();
  if(net)pump();
+ if(net&&state==='aim'){const mine=turn===net.me,limit=net.rules?.limit;
+  if(mine&&now-aimSent>.1&&(drag||net.aiming)){aimSent=now;net.aiming=!!drag;send({t:'aim',o:order(),s:drag?aim():null})}
+  if(limit){const left=Math.ceil(limit-stateT);hint(`${mine?'Your':'Rival'} time: ${Math.max(0,left)} s`);if(mine&&left<=0){drag=null;send({t:'skip',o:order()});skipTurn()}}}
  if(state==='intro'){
   for(const p of pens){if(p.drop>0||p.dv){p.dv-=55*dt;p.drop+=p.dv*dt;if(p.drop<=0){p.drop=0;if(p.dv<-4){SFX.tap();dustSmall(p);shake=REDUCED?0:.18;p.dv*=-.22}else p.dv=0}}}
   if(stateT>1.3&&pens.every(p=>!p.drop&&!p.dv))beginTurn();
@@ -1736,7 +1815,7 @@ function update(dt,real){
   while(acc>=STEP){acc-=STEP;const r=step(pens,STEP);
    if(r.hit&&r.hit.power>1){SFX.clack(r.hit.power);sparks(r.hit.x,r.hit.z,r.hit.power);if(r.hit.power>4){wave(r.hit.x,r.hit.z,[1,.8,.3],3+r.hit.power*.3);if(r.hit.power>11)burst(r.hit.x,1,r.hit.z,[5,3,.6])}if(!REDUCED&&r.hit.power>7){shake=Math.min(.5,r.hit.power*.025);flash=.05}if(r.hit.power>11)banner('Big hit','','gold',.5)}
    if(r.saved)banner('Second chance','The pen was pulled back','gold',1);
-   if(r.fell){koPen=r.fell;const rx=Math.max(-7,Math.min(7,r.fell.x)),rz=Math.max(-10,Math.min(10,r.fell.z));wave(rx,rz,teamGlow[pens.indexOf(r.fell)],11);burst(rx,1,rz,FWCOL[pens.indexOf(r.fell)?1:0]);slow=REDUCED?0:1.1;SFX.whoosh();banner('Off the desk','',pens.indexOf(r.fell)?'blue':'red',1.1)}}
+   if(r.fell){koPen=r.fell;const rx=Math.max(-7,Math.min(7,r.fell.x)),rz=Math.max(-10,Math.min(10,r.fell.z));wave(rx,rz,teamGlow[pens.indexOf(r.fell)%2],11);burst(rx,1,rz,FWCOL[pens.indexOf(r.fell)%2]);slow=REDUCED?0:1.1;SFX.whoosh();banner('Off the desk','',pens.indexOf(r.fell)%2?'blue':'red',1.1)}}
   if(!stillMoving(pens)&&pens.every(p=>!p.out||p.landed)&&slow<=0){if(stateT>.35)endShot()}
  }
  for(const p of pens){
