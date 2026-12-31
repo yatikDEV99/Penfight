@@ -1,7 +1,7 @@
 /* Pen Fight 3D — service worker (offline shell + installable PWA).
  * Same-origin files are served cache-first (fast launch, works offline),
  * cross-origin assets (Google Fonts, PeerJS) are cached at runtime. */
-const VERSION = 'penfight-3d-v1.1.0';
+const VERSION = 'penfight-3d-v1.2.0';
 const CORE = [
   './',
   './index.html',
