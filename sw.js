@@ -1,7 +1,7 @@
 /* Pen Fight 3D — service worker (offline shell + installable PWA).
  * Same-origin files are served cache-first (fast launch, works offline),
  * cross-origin assets (Google Fonts, PeerJS) are cached at runtime. */
-const VERSION = 'penfight-3d-v1.0.0';
+const VERSION = 'penfight-3d-v1.1.0';
 const CORE = [
   './',
   './index.html',
@@ -34,6 +34,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.hostname === 'mantledb.sh') return; // account data is never cached
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
   // Navigations: network first so updates land, fall back to the cached shell offline.
