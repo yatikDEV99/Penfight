@@ -1395,7 +1395,7 @@ const edgeOf=p=>Math.min(W/2-Math.abs(p.x),H/2-Math.abs(p.z));
 const metric=p=>GAME===1?Math.hypot(p.x,p.z):edgeOf(p);
 const closer=()=>{const[a,b]=[0,1].map(t=>Math.min(...pens.filter((p,i)=>i%2===t&&!p.out).map(metric)));return a<=b?0:1};
 function think(){
- const[,noise,tries]=MODES[mode],ids=t=>pens.map((p,i)=>i).filter(i=>i%2===t&&!pens[i].out),any=l=>l[Math.random()*l.length|0];let best=null;
+ const[,base,tries]=MODES[mode],noise=base*Math.max(.1,Math.min(1.3,1-rival.extra/50)),ids=t=>pens.map((p,i)=>i).filter(i=>i%2===t&&!pens[i].out),any=l=>l[Math.random()*l.length|0];let best=null;
  for(let n=0;n<tries;n++){
   const m=any(ids(1)),me=pens[m],foe=pens[any(ids(0))],gt=(Math.random()*2-1)*HALF,gx=me.x+Math.cos(me.a)*gt,gz=me.z+Math.sin(me.a)*gt,k=(Math.random()*2-1)*HALF;
   const tx=GAME===1?0:GAME===2?(Math.random()-.5)*W:foe.x+Math.cos(foe.a)*k,tz=GAME===1?0:GAME===2?(Math.random()-.5)*H:foe.z+Math.sin(foe.a)*k;
@@ -1650,6 +1650,7 @@ function newRound(m){
   if(mine&&save.desk===DESKS.length-1)power(p,{fe:2.5});
   if(mine&&map===HACK_MAP)power(p,{kick:1.2});
   if(mine&&save.hup.includes(p.type))power(p,{kick:1.4,fh:1.4})});
+ if(!net&&solo()&&rival.extra>0)power(pens[1],{kick:1+rival.extra*.004,fh:1+rival.extra*.006});
  if(!net&&CPU[mode]){power(pens[1],CPU[mode]);if(mode===6)pens[1].res=1}
  /* the HACKER computer also has its own chip and arena boost, on top of the HACKER pen, skin, aura and trail */
  if(!net&&mode===HACK_MODE)power(pens[1],{kick:1.68,fh:1.4,fe:2.5});
@@ -1679,22 +1680,46 @@ function botLoadout(){
 /* the card that introduces the computer */
 const card=document.createElement('div');card.id='botcard';card.hidden=true;document.body.append(card);
 card.onclick=()=>{if(state==='vs')stateT=99};
+let rival={extra:0},spinId=0;
+/* 1% legendary, 5% rare, 14% strong, otherwise normal */
+function rollRival(base){const x=Math.random(),j=()=>Math.random()*8-4|0;
+ const[up,tier,msg]=x<.01?[67,3,'MYTHIC! You are 1 in 10,000,000!']:x<.06?[42,2,'RARE! You are 1 in 100,000!']:x<.2?[17,1,'Lucky roll! A stronger rival']:[j(),0,'A normal rival. Flick well!'];
+ const pct=mode===HACK_MODE?100:Math.max(1,Math.min(99,base+up));return{pct,tier:mode===HACK_MODE?3:tier,msg:mode===HACK_MODE?'THE BOSS HAS ARRIVED':msg,extra:mode===HACK_MODE?0:pct-base}}
 function showBot(){
- const[aura,trail]=gear[1],pen=PENS[foeType],skin=SKINS[sk[1]];
- /* the level sets the base; pricier gear adds a little on top */
- const worth=Math.min(1,(skin[1]+AURAS[aura][1]+TRAILS[trail][1])/45000),power=mode===HACK_MODE?100:Math.min(99,Math.round(BOTPOWER[mode]+worth*14));
- const hex='#'+pen.c.toString(16).padStart(6,'0'),look=sk[1]?SW[sk[1]]:`linear-gradient(90deg,${hex},#fff8,${hex})`;
- const tone=power<35?'#3ddc84':power<65?'#ffd643':power<95?'#ff6a3a':'#00ff66';
- const rows=[['Pen',`${pen.name} ${pen.kind.toLowerCase()}`,hex],['Skin',skin[0],look],['Aura',AURAS[aura][0],AURAS[aura][2]],['Trail',TRAILS[trail][0],TRAILS[trail][2]]];
- card.style.setProperty('--tone',tone);card.className=mode===HACK_MODE?'boss':'';
- card.innerHTML=`<div><h2>${MODES[mode][0]} computer</h2><div class="ring"><b>0%</b><span>power</span></div><div class="botpen" style="background:${look}"></div>`+
-  rows.map(([k,v,c],i)=>`<p style="--i:${i}"><i style="background:${c}"></i><small>${k}</small>${v}</p>`).join('')+'<em>Tap to start</em></div>';
+ const[aura,trail]=gear[1],hex=c=>'#'+c.toString(16).padStart(6,'0'),bar=c=>`linear-gradient(90deg,${c},#fff8,${c})`;
+ const pens_=PENS.map(x=>[`${x.name} ${x.kind.toLowerCase()}`,hex(x.c)]),skins=SKINS.map((x,i)=>[x[0],i?SW[i]:bar('#888')]),auras=AURAS.map(x=>[x[0],x[2]]),trails=TRAILS.map(x=>[x[0],x[2]]);
+ const lists=[pens_,skins,auras,trails],win=[foeType,sk[1],aura,trail],look=sk[1]?SW[sk[1]]:bar(pens_[foeType][1]);
+ rival=rollRival(BOTPOWER[mode]);const{pct,tier,msg}=rival,tone=['#3ddc84','#ffd643','#ff6a3a','#ff4fd8'][tier],id=++spinId;
+ card.style.setProperty('--tone','#6fc8ff');card.className='';
+ card.innerHTML=`<div><h2>${MODES[mode][0]} computer</h2><div class="ring"><b>?</b><span>power</span></div><div class="botpen"></div>`+
+  ['Pen','Skin','Aura','Trail'].map((k,i)=>`<p style="--i:${i}"><i></i><small>${k}</small><span class="reel"></span></p>`).join('')+'<strong class="verdict">Rolling…</strong><em>Tap to start</em></div>';
  card.hidden=false;
- const ring=card.querySelector('.ring'),num=ring.querySelector('b'),t0=performance.now();
- const tick=t=>{const u=REDUCED?1:Math.max(0,Math.min(1,(t-t0-300)/1800)),v=Math.round(power*(1-Math.pow(1-u,3)));num.textContent=v+'%';ring.style.setProperty('--v',v+'%');if(u<1&&!card.hidden&&ring.isConnected)requestAnimationFrame(tick)};
+ const ring=card.querySelector('.ring'),num=ring.querySelector('b'),pen=card.querySelector('.botpen'),rows=[...card.querySelectorAll('p')],done=[],last=[],t0=performance.now();
+ const show=(i,[name,c])=>{const e=rows[i].querySelector('.reel');e.textContent=name;rows[i].querySelector('i').style.background=c;e.classList.remove('flip');void e.offsetWidth;e.classList.add('flip')};
+ const land=()=>{card.style.setProperty('--tone',tone);card.className='t'+tier;pen.style.background=look;const v=card.querySelector('.verdict');v.textContent=msg;v.classList.add('in');
+  if(tier&&!REDUCED)for(let i=0;i<tier*30;i++){const c=document.createElement('u');c.style.cssText=`left:${Math.random()*100}%;background:hsl(${Math.random()*360} 90% 60%);animation-delay:${Math.random()*.6}s`;card.append(c)}
+  tier?SFX.win():SFX.slam()};
+ const tick=t=>{if(id!==spinId||card.hidden||!ring.isConnected)return;const ms=REDUCED?1e4:t-t0;
+  lists.forEach((l,i)=>{if(done[i])return;if(ms>900+i*450){done[i]=1;show(i,l[win[i]]);rows[i].classList.add('hit');SFX.tap()}
+   else if(t-(last[i]||0)>70+ms/14){last[i]=t;show(i,l[Math.random()*l.length|0]);if(!i)SFX.tick()}});
+  const u=Math.min(1,ms/2900),v=u<1?Math.round(u<.7?Math.random()*99+1:pct+(Math.random()*40-20)*(1-u)/.3):pct,n=Math.max(1,Math.min(100,v));
+  num.textContent=n+'%';ring.style.setProperty('--v',n+'%');
+  if(u<1){pen.style.background=skins[Math.random()*skins.length|0][1];requestAnimationFrame(tick)}else land()};
  requestAnimationFrame(tick);
- [0,1,2,3,4,5].forEach(i=>tone_(i));
 }
+document.head.insertAdjacentHTML('beforeend',`<style>
+#botcard .reel{display:inline-block;flex:1}#botcard .flip{animation:flip .12s ease-out}
+@keyframes flip{from{transform:translateY(-90%);opacity:0;filter:blur(3px)}}
+#botcard p.hit{animation:hit .4s cubic-bezier(.2,2,.4,1);box-shadow:inset 0 0 0 2px var(--tone)}
+@keyframes hit{from{transform:scale(1.18);background:#fff5}}
+#botcard .verdict{display:block;margin-top:10px;font:400 1.3rem var(--display);color:var(--tone)}
+#botcard .verdict.in{animation:slam .6s cubic-bezier(.2,1.5,.4,1)}
+#botcard .ring{filter:drop-shadow(0 0 12px var(--tone))}
+#botcard.t2>div,#botcard.t3>div{animation:pulse .6s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.03);box-shadow:0 0 80px var(--tone)}}
+#botcard u{position:fixed;top:-20px;width:8px;height:14px;pointer-events:none;animation:fall 2s linear both}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+</style>`);
 const tone_=i=>tone(300+i*110,500+i*140,.07,.12,'triangle',.3+i*.3);
 function startMatch(){
  if(mode===4){lobby();return}
@@ -1830,7 +1855,7 @@ function update(dt,real){
  hero.t=Math.min(1,hero.t+dt*(REDUCED?20:1.7));
  let scale=slowmo&&!net?.25:1;if(slow>0){slow-=dt;scale=REDUCED?1:.32}
  const sdt=dt*scale;
- if(state==='vs'&&stateT>(!net&&solo()?(REDUCED?3:5.5):REDUCED?.6:1.9)&&!net?.me)newRound();
+ if(state==='vs'&&stateT>(!net&&solo()?(REDUCED?3:7):REDUCED?.6:1.9)&&!net?.me)newRound();
  if(net)pump();
  if(net&&state==='aim'){const mine=turn===net.me,limit=net.rules?.limit;
   if(mine&&now-aimSent>.1&&(drag||net.aiming)){aimSent=now;net.aiming=!!drag;send({t:'aim',o:order(),s:drag?aim():null})}
@@ -1941,10 +1966,68 @@ const start=d=>fontsReady.then(()=>{build();boot(d)});
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
 </script>
 <script>
-/* PWA: offline shell + installable app. Skipped on file:// (desktop app loads the same files directly). */
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
-  addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})});
-}
+/* accounts: each one is an encrypted record in MantleDB. The password never leaves this device. */
+(()=>{
+if(window.claude)return;
+const API='https://mantledb.sh/v2/penfight3d-u-',SESSION='penfight-session';
+const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const read=k=>{try{return localStorage.getItem(k)}catch(e){return null}},write=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+let me=null,pending=false;
+async function get(user){const r=await fetch(`${API}${user}/save?t=${Date.now()}`,{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Error('Server error '+r.status);return r.json()}
+async function derive(pass,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['encrypt','decrypt'])}
+const open_=async rec=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(rec.iv)},me.key,un(rec.data))));
+async function upload(){
+ const iv=crypto.getRandomValues(new Uint8Array(12)),all={save,name:read('penfight-name')||'',muted};
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},me.key,new TextEncoder().encode(JSON.stringify(all)));
+ const r=await fetch(`${API}${me.user}/save`,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({v:1,salt:me.salt,iv:b64(iv),data:b64(data)})});
+ if(!r.ok)throw Error('Server error '+r.status)}
+/* the game's own persist() calls cloud.set after every change */
+const link={set:async()=>{try{await upload();pending=false}catch(e){pending=true}}};
+const sync=()=>{if(me&&cloud){cloudDirty=true;pushCloud()}};
+function adopt(all){const s=clean(all.save);s.gfx=save.gfx;s.fps=save.fps;const rebuild=s.map!==save.map;save=s;write('penfight-name',String(all.name||'').slice(0,12));setMuted(!!all.muted);applySave(rebuild)}
+async function remember(){write(SESSION,JSON.stringify({user:me.user,salt:me.salt,key:b64(await crypto.subtle.exportKey('raw',me.key))}))}
+function start(){cloud=link;gate.hidden=true;out.hidden=false;out.textContent='Log out '+me.user}
+const gate=document.createElement('div');gate.id='gate';gate.hidden=true;
+gate.innerHTML=`<style>#gate{position:fixed;inset:0;z-index:28;display:grid;place-items:center;overflow:auto;padding:16px;background:#06120ff2;text-align:center}
+#gate div{width:min(340px,100%);display:flex;flex-direction:column;gap:10px}#gate h2{font:400 2.4rem var(--display);color:var(--hi)}
+#gate input,#gate button{font:inherit;padding:11px;border-radius:8px;border:2px solid #eef3e640;background:#0b1d19;color:inherit;user-select:text;-webkit-user-select:text}#gate #gIn{background:var(--hi);color:#14211b;font-weight:800}#gate small{opacity:.75}</style>
+<div><h2>Pen Fight</h2><input id="gUser" maxlength="16" placeholder="Username" autocomplete="username" autocapitalize="none" aria-label="Username"><input id="gPass" type="password" maxlength="64" placeholder="Password" autocomplete="current-password" aria-label="Password">
+<button id="gIn" type="button">Log in</button><button id="gNew" type="button">Create account</button><p id="gMsg" role="status"></p><small>Forgotten passwords cannot be recovered. Don’t reuse an important password.</small></div>`;
+document.body.append(gate);
+const out=document.createElement('button');out.type='button';out.className='sound';out.hidden=true;out.id='logout';
+/* "sound" style, but added after the game has wired its sound buttons */
+async function enter(create){
+ const user=$('gUser').value.trim().toLowerCase(),pass=$('gPass').value,say=t=>$('gMsg').textContent=t;
+ if(!/^[a-z0-9_]{3,16}$/.test(user))return say('Username: 3 to 16 letters, numbers or _.');
+ if(pass.length<8)return say('Password: at least 8 characters.');
+ if(!window.crypto?.subtle)return say('Open the game over https to sign in.');
+ say('Please wait…');$('gIn').disabled=$('gNew').disabled=true;
+ try{const rec=await get(user);
+  if(create){if(rec)return say('That username is taken.');
+   const salt=crypto.getRandomValues(new Uint8Array(16));me={user,salt:b64(salt),key:await derive(pass,salt)};await upload()}
+  else{if(!rec)return say('No account with that username.');
+   me={user,salt:rec.salt,key:await derive(pass,un(rec.salt))};let all;try{all=await open_(rec)}catch(e){me=null;return say('Wrong password.')}adopt(all)}
+  await remember();start();$('gPass').value='';say('')}
+ catch(e){me=null;say('Could not reach the account server. Check your internet and try again.')}
+ finally{$('gIn').disabled=$('gNew').disabled=false}}
+async function resume(){
+ let s;try{s=JSON.parse(read(SESSION))}catch(e){}
+ if(!s){gate.hidden=false;return}
+ try{me={user:s.user,salt:s.salt,key:await crypto.subtle.importKey('raw',un(s.key),'AES-GCM',true,['encrypt','decrypt'])};
+  const local=save.t;start();const rec=await get(me.user);
+  if(rec){const all=await open_(rec);if(clean(all.save).t>=loadedAt||local===0)adopt(all);else sync()}else sync()}
+ catch(e){if(me)pending=true;else gate.hidden=false}}
+const wait=setInterval(()=>{if(!$('loading').classList.contains('done'))return;clearInterval(wait);
+ document.querySelector('.foot').append(out);$('gIn').onclick=()=>enter(false);$('gNew').onclick=()=>enter(true);$('gPass').onkeydown=e=>{if(e.key==='Enter')enter(false)};
+ out.onclick=async()=>{try{await upload()}catch(e){toast('You are offline. Reconnect before logging out so nothing is lost.');return}cloud=null;write(SESSION,null);write(SAVEKEY,null);write('penfight-name',null);location.reload()};
+ resume()},100);
+addEventListener('online',sync);setInterval(()=>{if(pending)sync()},30000);
+})();
+</script>
+<script>
+/* app: offline support and install, only when served from a website */
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!window.claude)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
 </html>
